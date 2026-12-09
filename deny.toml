@@ -1,0 +1,25 @@
+# cargo deny: licences, advisories, duplicate versions and sources. CI runs
+# `cargo deny check`. This repo is MIT, so every dependency's licence must
+# allow that.
+
+[graph]
+all-features = true
+
+[advisories]
+# Every RustSec advisory fails the check (unmaintained crates included).
+yanked = "deny"
+
+[licenses]
+allow = ["MIT", "Apache-2.0"]
+confidence-threshold = 0.9
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+# The workspace's own path dependencies have no version, which is fine.
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

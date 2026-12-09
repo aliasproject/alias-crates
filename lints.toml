@@ -1,0 +1,16 @@
+# The shared lints: the canonical copy for every Rust app, and the same
+# table as this repo's root Cargo.toml (`cargo xtask conformity` fails when
+# they differ). Cargo can't share a lint table across repositories, so each
+# app copies it:
+#
+# - an app with a workspace: paste the table under `[workspace.lints.clippy]`
+#   in its root Cargo.toml, and give each crate `[lints] workspace = true`;
+# - an app with one package: paste it under `[lints.clippy]`.
+#
+# Copy clippy.toml next to it too. When this table changes, the drift check
+# lists the apps whose copy is behind.
+
+[workspace.lints.clippy]
+dbg_macro = "deny"
+todo = "deny"
+redundant_clone = "deny"
