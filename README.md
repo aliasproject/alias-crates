@@ -6,7 +6,9 @@ Each crate here replaces code that several apps had copied, so a fix (a contrast
 
 ## Crates
 
-None released yet. Planned, in order: `design-gen` (the design-token generator), `alias-color` (colour math and WCAG contrast), `alias-desktop` (finding and watching the system theme, text size, XDG paths) and `alias-automation` (agent control of an app).
+- [`design-gen`](crates/design-gen): builds an app's theme code from its `design/tokens.json`, and checks it and its WCAG contrast pairs.
+
+Planned next: `alias-color` (colour math and WCAG contrast), `alias-desktop` (finding and watching the system theme, text size, XDG paths) and `alias-automation` (agent control of an app).
 
 ## Rules
 

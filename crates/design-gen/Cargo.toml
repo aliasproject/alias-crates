@@ -1,0 +1,23 @@
+[package]
+name = "design-gen"
+version = "2.3.0"
+description = "Builds an app's theme code (Rust, Swift, CSS) from its design/tokens.json, and checks it and its WCAG contrast pairs"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+# Apps call the library from the wrapper in their design/ folder. The binary
+# runs it on the repo in the current folder, for trying a change here
+# against an app's tokens without a release.
+[lib]
+path = "src/design_gen.rs"
+
+[[bin]]
+name = "design-gen"
+path = "src/main.rs"
+
+[dependencies]
+
+[lints]
+workspace = true

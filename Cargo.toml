@@ -5,6 +5,7 @@ resolver = "3"
 # conformity check fails on a crate folder that isn't listed.
 members = [
     "tooling/xtask",
+    "crates/design-gen",
     # script/new-crate adds crates above this line.
 ]
 
