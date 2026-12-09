@@ -94,9 +94,19 @@ fn conformity(root: &Path) -> Vec<String> {
         let mut dirs: Vec<PathBuf> = entries
             .filter_map(|e| e.ok())
             .map(|e| e.path())
-            .filter(|p| p.join("Cargo.toml").is_file())
+            .filter(|p| p.is_dir())
             .collect();
         dirs.sort();
+        dirs.retain(|dir| {
+            let has_manifest = dir.join("Cargo.toml").is_file();
+            if !has_manifest {
+                problems.push(format!(
+                    "crates/{}: a folder with no Cargo.toml; make it a crate with script/new-crate, or move it out of crates/",
+                    dir.file_name().unwrap_or_default().to_string_lossy()
+                ));
+            }
+            has_manifest
+        });
         for dir in &dirs {
             let rel = format!(
                 "crates/{}",
@@ -133,6 +143,10 @@ fn conformity(root: &Path) -> Vec<String> {
                     .into_iter()
                     .map(|p| format!("{name}: {p}")),
             );
+            let folder = dir.file_name().unwrap_or_default().to_string_lossy();
+            if let Some(p) = name_problem(&manifest, &folder) {
+                problems.push(format!("{name}: {p}"));
+            }
         }
     }
 
@@ -254,6 +268,18 @@ fn crate_file_problems(dir: &Path, manifest: &Table) -> Vec<String> {
     problems
 }
 
+/// A shared crate's name must be its folder's, so its tag
+/// (`<name>-v<version>`) and its folder match.
+fn name_problem(manifest: &Table, folder: &str) -> Option<String> {
+    let name = manifest
+        .get("package")
+        .and_then(|p| p.get("name"))
+        .and_then(Value::as_str)?;
+    (name != folder).then(|| {
+        format!("[package] name is \"{name}\"; name the crate after its folder, crates/{folder}")
+    })
+}
+
 /// Every `mod.rs` under `dir`, skipping build output.
 fn mod_rs_files(dir: &Path) -> Vec<PathBuf> {
     let mut found = Vec::new();
@@ -365,7 +391,8 @@ workspace = true
         );
     }
 
-    /// A scratch folder under the target directory, removed when dropped.
+    /// A scratch folder under the system's temporary folder, removed when
+    /// dropped.
     struct Scratch(PathBuf);
 
     impl Scratch {
@@ -408,6 +435,30 @@ workspace = true
         assert_eq!(problems.len(), 2, "{problems:?}");
         assert!(
             problems.iter().all(|p| p.contains("src/alias_example.rs")),
+            "{problems:?}"
+        );
+    }
+
+    #[test]
+    fn a_crate_is_named_after_its_folder() {
+        assert_eq!(name_problem(&parse(GOOD), "alias-example"), None);
+        assert!(
+            name_problem(&parse(GOOD), "alias-sample")
+                .is_some_and(|p| p.contains("crates/alias-sample"))
+        );
+    }
+
+    #[test]
+    fn a_folder_without_a_manifest_is_reported() {
+        let s = Scratch::new("nomanifest");
+        s.write("Cargo.toml", "[workspace]\nmembers = []\n");
+        s.write("lints.toml", "");
+        s.write("crates/alias-stray/src/alias_stray.rs", "");
+        let problems = conformity(&s.0);
+        assert!(
+            problems
+                .iter()
+                .any(|p| p.starts_with("crates/alias-stray: a folder with no Cargo.toml")),
             "{problems:?}"
         );
     }
