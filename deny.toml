@@ -6,7 +6,9 @@
 all-features = true
 
 [advisories]
-# Every RustSec advisory fails the check (unmaintained crates included).
+# Every RustSec advisory fails the check, unmaintained crates included,
+# anywhere in the tree.
+unmaintained = "all"
 yanked = "deny"
 
 [licenses]

@@ -7,8 +7,9 @@
 #   in its root Cargo.toml, and give each crate `[lints] workspace = true`;
 # - an app with one package: paste it under `[lints.clippy]`.
 #
-# Copy clippy.toml next to it too. When this table changes, the drift check
-# lists the apps whose copy is behind.
+# Copy clippy.toml next to it too. When this table changes, every app's copy
+# needs the same change (the cross-repo drift check, ALI-2928, is to list
+# the apps whose copy is behind).
 
 [workspace.lints.clippy]
 dbg_macro = "deny"

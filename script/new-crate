@@ -10,7 +10,7 @@
 set -eu
 
 usage() {
-    echo "usage: script/new-crate <name>   (lowercase words joined by hyphens, such as alias-color)" >&2
+    echo "usage: script/new-crate <name>   (alias- and lowercase words joined by hyphens, such as alias-color)" >&2
     exit 2
 }
 
@@ -19,6 +19,10 @@ name=$1
 case $name in
     *[!a-z0-9-]* | -* | *- | *--* | [0-9]* | "") usage ;;
 esac
+case $name in
+    alias-?*) ;;
+    *) usage ;;
+esac
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 dir=$root/crates/$name
@@ -26,6 +30,12 @@ snake=$(printf '%s' "$name" | tr - _)
 
 if [ -e "$dir" ]; then
     echo "crates/$name already exists" >&2
+    exit 1
+fi
+
+marker='    # script/new-crate adds crates above this line.'
+if ! grep -qxF "$marker" "$root/Cargo.toml"; then
+    echo "Cargo.toml has no marker line in [workspace] members; restore it first" >&2
     exit 1
 fi
 
@@ -89,8 +99,6 @@ All notable changes to \`$name\`. Versions follow semver; each is tagged \`$name
 MD
 
 # List it in the workspace, above the marker line.
-marker='    # script/new-crate adds crates above this line.'
-grep -qxF "$marker" "$root/Cargo.toml" || { echo "Cargo.toml has no marker line: add crates/$name to members by hand" >&2; exit 1; }
 awk -v marker="$marker" -v line="    \"crates/$name\"," '$0 == marker { print line } { print }' "$root/Cargo.toml" >"$root/Cargo.toml.new"
 mv "$root/Cargo.toml.new" "$root/Cargo.toml"
 
