@@ -1,0 +1,11 @@
+# Calls that make tests flaky or slip past a test's fixed clock. Clippy
+# reads this for every crate in the workspace. Apps copy it with lints.toml.
+#
+# Code that really needs one of these (the clock seam itself, a real
+# timeout) allows it on that one item, with a comment saying why:
+#
+#     #[allow(clippy::disallowed_methods)] // the clock seam: the one real read of the time
+disallowed-methods = [
+    { path = "std::time::SystemTime::now", reason = "read the time through the clock seam, so a test can fix it" },
+    { path = "std::thread::sleep", reason = "wait on an event or a fd, not a timer: sleeping makes tests slow and flaky" },
+]

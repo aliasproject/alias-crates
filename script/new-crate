@@ -1,0 +1,105 @@
+#!/bin/sh
+# Creates a crate that follows the repo's conventions (README.md, "Crate
+# conventions"): crates/<name>/ with its Cargo.toml, a library root named
+# after it, a README, a CHANGELOG and a first test.
+#
+#   script/new-crate alias-color
+#
+# Then fill in the description, the README and the CHANGELOG's first entry,
+# and run `cargo xtask conformity`.
+set -eu
+
+usage() {
+    echo "usage: script/new-crate <name>   (alias- and lowercase words joined by hyphens, such as alias-color)" >&2
+    exit 2
+}
+
+[ $# -eq 1 ] || usage
+name=$1
+case $name in
+    *[!a-z0-9-]* | -* | *- | *--* | [0-9]* | "") usage ;;
+esac
+case $name in
+    alias-?*) ;;
+    *) usage ;;
+esac
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+dir=$root/crates/$name
+snake=$(printf '%s' "$name" | tr - _)
+
+if [ -e "$dir" ]; then
+    echo "crates/$name already exists" >&2
+    exit 1
+fi
+
+marker='    # script/new-crate adds crates above this line.'
+if ! grep -qxF "$marker" "$root/Cargo.toml"; then
+    echo "Cargo.toml has no marker line in [workspace] members; restore it first" >&2
+    exit 1
+fi
+
+mkdir -p "$dir/src"
+
+cat >"$dir/Cargo.toml" <<TOML
+[package]
+name = "$name"
+version = "0.1.0"
+description = "TODO: one line on what this crate is for"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[lib]
+path = "src/$snake.rs"
+
+[dependencies]
+
+[lints]
+workspace = true
+TOML
+
+cat >"$dir/src/$snake.rs" <<RUST
+//! TODO: what \`$snake\` is for, and what it leaves to the app.
+
+/// The crate's version, as tagged (\`$name-v<version>\`).
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn has_a_version() {
+        assert!(!super::VERSION.is_empty());
+    }
+}
+RUST
+
+cat >"$dir/README.md" <<MD
+# $name
+
+TODO: what it does, which apps use it, and what stays in each app.
+
+## Use
+
+\`\`\`toml
+[dependencies]
+$name = { git = "https://github.com/aliasproject/alias-crates", tag = "$name-v0.1.0" }
+\`\`\`
+MD
+
+cat >"$dir/CHANGELOG.md" <<MD
+# Changelog
+
+All notable changes to \`$name\`. Versions follow semver; each is tagged \`$name-v<version>\`.
+
+## 0.1.0 (unreleased)
+
+- TODO: first release.
+MD
+
+# List it in the workspace, above the marker line.
+awk -v marker="$marker" -v line="    \"crates/$name\"," '$0 == marker { print line } { print }' "$root/Cargo.toml" >"$root/Cargo.toml.new"
+mv "$root/Cargo.toml.new" "$root/Cargo.toml"
+
+echo "created crates/$name and listed it in Cargo.toml's members"

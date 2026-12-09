@@ -1,0 +1,30 @@
+[workspace]
+resolver = "3"
+# Each crate is listed by name (a `crates/*` glob fails while it matches
+# nothing). script/new-crate adds new ones above the marker line, and the
+# conformity check fails on a crate folder that isn't listed.
+members = [
+    "tooling/xtask",
+    # script/new-crate adds crates above this line.
+]
+
+# Every crate inherits these: `edition.workspace = true` and so on. The
+# conformity check (`cargo xtask conformity`) fails a crate that doesn't.
+[workspace.package]
+edition = "2024"
+license = "MIT"
+publish = false
+repository = "https://github.com/aliasproject/alias-crates"
+
+# The one version table. Crates name a dependency with `x.workspace = true`,
+# never with a version of their own (the conformity check fails on that).
+[workspace.dependencies]
+toml = "1"
+
+# The shared lints. Every crate opts in with `[lints] workspace = true`.
+# lints.toml holds the same table for apps to copy, and the conformity
+# check fails when the two differ.
+[workspace.lints.clippy]
+dbg_macro = "deny"
+todo = "deny"
+redundant_clone = "deny"
