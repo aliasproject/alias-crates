@@ -11,7 +11,7 @@ All notable changes to `design-gen`. Versions follow semver; each is tagged `des
 
 ## 2.2.0
 
-- CSS custom properties for web pages: the first theme on `:root`, any other on `:root[data-theme="<id>"]`; `"only": "css"`; `only` on a type group.
+- CSS custom properties for web pages, separately from 2.1.0's: the first theme on `:root`, any other on `:root[data-theme="<id>"]`; type styles as `--<group>-<style>` in px; `"only": "css"` (2.1.0 calls it `"web"`).
 
 ## 2.1.0
 

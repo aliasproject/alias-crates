@@ -82,7 +82,7 @@ In code, use the generated constants (or, on the web, the custom properties: `va
 
 Decorative lines (1 px dividers) aren't controls, so they aren't in the list.
 
-A pair with a `pending` note is a known miss waiting on a design decision. It also needs `theme` (with more than one theme), `ticket` (the ticket that fixes it, `ALI-…`) and `was` (the ratio it fails at when marked). The check prints it with its note and doesn't fail on it. It does fail if the pair gets worse than `was` (at two decimals), and once the pair passes, so the note can't outlive the fix. Remove all three keys when the fix lands. Alias Calc has none.
+A pair with a `pending` note is a known miss waiting on a design decision. It also needs `theme` (with more than one theme), `ticket` (the ticket that fixes it, `ALI-…`) and `was` (the ratio it fails at when marked). The check prints it with its note and doesn't fail on it. It does fail if the pair gets worse than `was` (at two decimals), and once the pair passes, so the note can't outlive the fix. Remove all three keys when the fix lands.
 
 Each app's CI runs `design/build --check`. The generator builds into the app's `target/design-build`, apart from the app's builds.
 
@@ -90,7 +90,7 @@ Each app's CI runs `design/build --check`. The generator builds into the app's `
 
 **design-gen 2.3.0.** That's the `version` in this crate's `Cargo.toml`; `design/build --help` prints it, and every generated file's header names it.
 
-The generator has nothing app-specific: the outputs, their paths and every value come from `tokens.json`. It's its own Cargo workspace with no dependencies, so it builds the same inside any repo. What it reads, in full:
+The generator has nothing app-specific: the outputs, their paths and every value come from `tokens.json`. It has no dependencies, and each app's `design/` wrapper is its own Cargo workspace, so it builds the same inside any repo. What it reads, in full:
 
 - `outputs`: at least one of `rust`, `swift` and `css`.
 - `outputs.rust.path`: where the Rust module goes. Add `mod tokens;` (or whatever the file is called) and build the theme from its constants.
