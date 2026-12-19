@@ -5,6 +5,7 @@ resolver = "3"
 # conformity check fails on a crate folder that isn't listed.
 members = [
     "tooling/xtask",
+    "crates/alias-automation",
     # script/new-crate adds crates above this line.
 ]
 
@@ -19,6 +20,7 @@ repository = "https://github.com/aliasproject/alias-crates"
 # The one version table. Crates name a dependency with `x.workspace = true`,
 # never with a version of their own (the conformity check fails on that).
 [workspace.dependencies]
+rustix = { version = "1", default-features = false, features = ["std", "event", "fs", "net", "process", "time"] }
 toml = "1"
 
 # The shared lints. Every crate opts in with `[lints] workspace = true`.

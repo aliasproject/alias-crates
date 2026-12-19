@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "alias-automation/v1/node.json",
+  "title": "A node of the screen tree",
+  "type": "object",
+  "required": [
+    "role",
+    "label",
+    "bounds",
+    "visible",
+    "focusable",
+    "focused",
+    "current",
+    "enabled",
+    "hardware_only",
+    "secret"
+  ],
+  "properties": {
+    "role": {
+      "type": "string"
+    },
+    "label": {
+      "type": "string"
+    },
+    "bounds": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 4,
+      "maxItems": 4
+    },
+    "visible": {
+      "type": "boolean"
+    },
+    "focusable": {
+      "type": "boolean"
+    },
+    "focused": {
+      "type": "boolean"
+    },
+    "current": {
+      "type": "boolean"
+    },
+    "enabled": {
+      "type": "boolean"
+    },
+    "hardware_only": {
+      "type": "boolean"
+    },
+    "secret": {
+      "type": "boolean"
+    },
+    "checked": {
+      "type": "boolean"
+    },
+    "action": {
+      "type": "string"
+    },
+    "arg": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "parent": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "value": {
+      "type": "string"
+    },
+    "caret": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "selection": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "minItems": 2,
+      "maxItems": 2
+    }
+  }
+}

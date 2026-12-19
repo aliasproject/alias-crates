@@ -6,7 +6,9 @@ Each crate here replaces code that several apps had copied, so a fix (a contrast
 
 ## Crates
 
-None released yet. Planned, in order: `design-gen` (the design-token generator), `alias-color` (colour math and WCAG contrast), `alias-desktop` (finding and watching the system theme, text size, XDG paths) and `alias-automation` (agent control of an app).
+- [`alias-automation`](crates/alias-automation): agent control of an app through a local socket.
+
+None released yet. Planned, in order: `design-gen` (the design-token generator), `alias-color` (colour math and WCAG contrast) and `alias-desktop` (finding and watching the system theme, text size, XDG paths).
 
 ## Rules
 
@@ -60,7 +62,7 @@ The same layout in every crate, so people and agents find things in the same pla
 
 ## CI
 
-GitHub-hosted runners (this repo is public, and the home runners take private repositories only): `cargo fmt`, `cargo clippy -D warnings`, `cargo test`, `cargo xtask conformity`, `cargo shear` (unused dependencies) and `cargo deny check` (licences, advisories, sources). Nothing needs a GPU or a desktop.
+GitHub-hosted runners (this repo is public, and the home runners take private repositories only): `cargo fmt`, `cargo clippy -D warnings`, `cargo test`, `cargo xtask conformity`, `cargo shear` (unused dependencies) and `cargo deny check` (licences, advisories, sources). Both Clippy and the tests run twice, with each crate's default features and with all of them. Nothing needs a GPU or a desktop: tests that need a display run in a headless Weston, as the runner's ordinary user.
 
 ## Licence
 

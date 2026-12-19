@@ -1,0 +1,157 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "alias-automation/v1/answer.json",
+  "title": "What the app sends: a state message, or an answer",
+  "type": "object",
+  "oneOf": [
+    {
+      "required": [
+        "state",
+        "version"
+      ],
+      "not": {
+        "required": [
+          "ok"
+        ]
+      },
+      "properties": {
+        "state": {
+          "enum": [
+            "waiting",
+            "approved",
+            "denied",
+            "refused"
+          ]
+        },
+        "reason": {
+          "type": "string"
+        }
+      }
+    },
+    {
+      "required": [
+        "ok"
+      ],
+      "properties": {
+        "ok": {
+          "const": true
+        },
+        "error": false
+      }
+    },
+    {
+      "required": [
+        "ok",
+        "error"
+      ],
+      "properties": {
+        "ok": {
+          "const": false
+        }
+      }
+    }
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "id": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "ok": {
+      "type": "boolean"
+    },
+    "error": {
+      "type": "string"
+    },
+    "app": {
+      "type": "string"
+    },
+    "app_version": {
+      "type": "string"
+    },
+    "headless": {
+      "type": "boolean"
+    },
+    "caps": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "actions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/action"
+      }
+    },
+    "ran": {
+      "oneOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      ]
+    },
+    "nodes": {
+      "type": "array",
+      "items": {
+        "$ref": "node.json"
+      }
+    },
+    "format": {
+      "enum": [
+        "rgba",
+        "png"
+      ]
+    },
+    "width": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "height": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "scale": {
+      "type": "number"
+    },
+    "bytes": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "schema": {
+      "type": "string"
+    },
+    "now": {
+      "type": "string"
+    }
+  },
+  "$defs": {
+    "action": {
+      "type": "object",
+      "required": [
+        "name",
+        "arg",
+        "available"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "arg": {
+          "type": "boolean"
+        },
+        "available": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

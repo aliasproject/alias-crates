@@ -1,0 +1,34 @@
+[package]
+name = "alias-automation"
+version = "0.1.0"
+description = "Agent control of an app through a local socket: screen tree, actions, input, screenshots and state"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[lib]
+path = "src/alias_automation.rs"
+
+[features]
+# The Linux server: the socket, who is on the other end, and the log file.
+server = ["dep:rustix"]
+# A stand-in app and a throwaway headless session, for tests only.
+test-support = []
+
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { workspace = true, optional = true }
+
+[lints]
+workspace = true
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+rustix.workspace = true
+
+[[test]]
+name = "schema"
+required-features = ["test-support"]
+
+[[test]]
+name = "session"
+required-features = ["server", "test-support"]

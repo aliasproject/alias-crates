@@ -1,0 +1,401 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "alias-automation/v1/request.json",
+  "title": "A request to the app",
+  "type": "object",
+  "required": [
+    "cmd"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "cmd": {
+      "enum": [
+        "ping",
+        "actions",
+        "run",
+        "state",
+        "clock",
+        "tree",
+        "screenshot",
+        "move",
+        "press",
+        "release",
+        "click",
+        "scroll",
+        "leave",
+        "key",
+        "text"
+      ]
+    },
+    "action": {
+      "type": "string"
+    },
+    "arg": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "format": {
+      "enum": [
+        "rgba",
+        "png"
+      ]
+    },
+    "x": {
+      "$ref": "#/$defs/position"
+    },
+    "y": {
+      "$ref": "#/$defs/position"
+    },
+    "dy": {
+      "$ref": "#/$defs/position"
+    },
+    "button": {
+      "enum": [
+        "left",
+        "right",
+        "middle"
+      ]
+    },
+    "count": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 3
+    },
+    "key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 9
+    },
+    "mods": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "ctrl",
+          "shift",
+          "alt",
+          "logo"
+        ]
+      }
+    },
+    "text": {
+      "type": "string",
+      "maxLength": 4096
+    },
+    "set": {
+      "type": "string",
+      "minLength": 20,
+      "maxLength": 20
+    },
+    "advance_ms": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 316224000000
+    }
+  },
+  "$defs": {
+    "position": {
+      "type": "number",
+      "minimum": -1000000,
+      "maximum": 1000000
+    }
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "cmd": {
+          "const": "ping"
+        }
+      },
+      "required": [
+        "cmd"
+      ],
+      "propertyNames": {
+        "enum": [
+          "cmd",
+          "id"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "cmd": {
+          "const": "actions"
+        }
+      },
+      "required": [
+        "cmd"
+      ],
+      "propertyNames": {
+        "enum": [
+          "cmd",
+          "id"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "cmd": {
+          "const": "state"
+        }
+      },
+      "required": [
+        "cmd"
+      ],
+      "propertyNames": {
+        "enum": [
+          "cmd",
+          "id"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "cmd": {
+          "const": "tree"
+        }
+      },
+      "required": [
+        "cmd"
+      ],
+      "propertyNames": {
+        "enum": [
+          "cmd",
+          "id"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "cmd": {
+          "const": "leave"
+        }
+      },
+      "required": [
+        "cmd"
+      ],
+      "propertyNames": {
+        "enum": [
+          "cmd",
+          "id"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "cmd": {
+          "const": "run"
+        }
+      },
+      "required": [
+        "cmd",
+        "action"
+      ],
+      "propertyNames": {
+        "enum": [
+          "cmd",
+          "id",
+          "action",
+          "arg"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "cmd": {
+          "const": "clock"
+        }
+      },
+      "required": [
+        "cmd"
+      ],
+      "propertyNames": {
+        "enum": [
+          "cmd",
+          "id",
+          "set",
+          "advance_ms"
+        ]
+      },
+      "oneOf": [
+        {
+          "required": [
+            "set"
+          ]
+        },
+        {
+          "required": [
+            "advance_ms"
+          ]
+        }
+      ]
+    },
+    {
+      "properties": {
+        "cmd": {
+          "const": "screenshot"
+        }
+      },
+      "required": [
+        "cmd"
+      ],
+      "propertyNames": {
+        "enum": [
+          "cmd",
+          "id",
+          "format"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "cmd": {
+          "const": "move"
+        }
+      },
+      "required": [
+        "cmd",
+        "x",
+        "y"
+      ],
+      "propertyNames": {
+        "enum": [
+          "cmd",
+          "id",
+          "x",
+          "y"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "cmd": {
+          "const": "press"
+        }
+      },
+      "required": [
+        "cmd",
+        "x",
+        "y"
+      ],
+      "propertyNames": {
+        "enum": [
+          "cmd",
+          "id",
+          "x",
+          "y",
+          "button",
+          "count"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "cmd": {
+          "const": "click"
+        }
+      },
+      "required": [
+        "cmd",
+        "x",
+        "y"
+      ],
+      "propertyNames": {
+        "enum": [
+          "cmd",
+          "id",
+          "x",
+          "y",
+          "button",
+          "count"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "cmd": {
+          "const": "release"
+        }
+      },
+      "required": [
+        "cmd",
+        "x",
+        "y"
+      ],
+      "propertyNames": {
+        "enum": [
+          "cmd",
+          "id",
+          "x",
+          "y",
+          "button"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "cmd": {
+          "const": "scroll"
+        }
+      },
+      "required": [
+        "cmd",
+        "x",
+        "y",
+        "dy"
+      ],
+      "propertyNames": {
+        "enum": [
+          "cmd",
+          "id",
+          "x",
+          "y",
+          "dy"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "cmd": {
+          "const": "key"
+        }
+      },
+      "required": [
+        "cmd",
+        "key"
+      ],
+      "propertyNames": {
+        "enum": [
+          "cmd",
+          "id",
+          "key",
+          "mods"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "cmd": {
+          "const": "text"
+        }
+      },
+      "required": [
+        "cmd",
+        "text"
+      ],
+      "propertyNames": {
+        "enum": [
+          "cmd",
+          "id",
+          "text"
+        ]
+      }
+    }
+  ]
+}
