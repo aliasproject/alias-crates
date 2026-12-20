@@ -121,7 +121,7 @@ Every request is an object with `"cmd"` and, optionally, `"id"`: a whole number 
 | `run` | `action`, `arg` (a whole number, for an action that takes one) | Runs an action by name, through the same list keyboard shortcuts and clicks use. `ran` is false when it isn't available now. |
 | `state` | | What the app is doing, in one short object (`state`) that follows the app's own `schema`. Nothing secret or typed is in it. |
 | `clock` | `set`, a UTC time like `"2026-12-08T18:50:00Z"` (that form only), or `advance_ms`, a whole number up to ten years | Stops the wall clock at that time, or that much later than it is now. Answers with its new time, `now`. Only in a headless run. |
-| `settle` | `timeout_ms`, a whole number up to 60000 (default 5000) | Answers once the app has drawn its last change and finished the work it started, or once that time has passed: `settled` says which, and `waited_ms` how long it took. Use it between steps instead of sleeping. Nothing more from this client is read until it's answered, so answers stay in order. Not logged: it reads and changes nothing. |
+| `settle` | `timeout_ms`, a whole number up to 60000 (default 5000) | Answers once the app has drawn its last change and finished the work it started, or once that time has passed: `settled` says which, and `waited_ms` how long it took. Use it between steps instead of sleeping. Nothing more from this client is read until it's answered, so answers stay in order; a client that hangs up meanwhile is dropped, and what it sent after `settle` isn't run. Not logged: it reads and changes nothing. |
 | `tree` | | The screen tree (below). |
 | `screenshot` | `format`: `"rgba"` (default) or `"png"` | The app's own drawing (below). |
 | `move` | `x`, `y` | Pointer motion. |
