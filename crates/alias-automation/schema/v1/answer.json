@@ -131,6 +131,13 @@
     },
     "now": {
       "type": "string"
+    },
+    "settled": {
+      "type": "boolean"
+    },
+    "waited_ms": {
+      "type": "integer",
+      "minimum": 0
     }
   },
   "$defs": {

@@ -16,10 +16,10 @@ The app keeps its own actions, screen tree, drawing, approval prompt and badge, 
 
 ```toml
 [dependencies]
-alias-automation = { git = "https://github.com/aliasproject/alias-crates", tag = "alias-automation-v0.1.0", features = ["server"] }
+alias-automation = { git = "https://github.com/aliasproject/alias-crates", tag = "alias-automation-v0.2.0", features = ["server"] }
 
 [dev-dependencies]
-alias-automation = { git = "https://github.com/aliasproject/alias-crates", tag = "alias-automation-v0.1.0", features = ["server", "test-support"] }
+alias-automation = { git = "https://github.com/aliasproject/alias-crates", tag = "alias-automation-v0.2.0", features = ["server", "test-support"] }
 ```
 
 Implement `host::Host`, then after the first frame:
@@ -35,7 +35,8 @@ let mut server = Server::start(&Options {
 })?;
 // In the event loop: wait on server.fd(), then
 server.ready(&mut host);
-// After a person's input, which may have answered the prompt:
+// After a person's input, which may have answered the prompt, and while
+// server.settling(), after each frame and when pending work ends:
 server.tick(&mut host);
 ```
 

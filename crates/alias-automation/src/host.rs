@@ -60,6 +60,19 @@ pub trait Host {
         Value::Null
     }
 
+    /// Whether the app has settled: its last change is drawn, and no work
+    /// it started is still pending. A `settle` request asks this, then
+    /// asks again at every `Server::tick` until it's true or the request
+    /// runs out of time. True (the default): an app that draws each change
+    /// at once and runs nothing in the background is always settled.
+    ///
+    /// While this is false and `Server::settling` is true, the app draws
+    /// its next frame, and calls `Server::tick` after each frame and when
+    /// pending work ends.
+    fn settled(&mut self) -> bool {
+        true
+    }
+
     /// Shows the approval prompt, not yet taking input. Its text is
     /// already safe to show (`text::printable`). The id comes back in
     /// `take_answer`, so each call gives a new one.

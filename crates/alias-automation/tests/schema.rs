@@ -203,6 +203,8 @@ fn what_the_code_writes_fits() {
         protocol::tree(Some(2), &plain),
         protocol::tree(Some(2), &app.tree()),
         protocol::screenshot_header(None, ImageFormat::Png, 2, 1, 1.5, 8),
+        protocol::settled(Some(3), true, 0),
+        protocol::settled(None, false, 5000),
     ] {
         let v = json::parse(line.trim_end()).unwrap();
         is_answer(&v).unwrap_or_else(|why| panic!("{line}\n{why}"));
@@ -226,6 +228,8 @@ fn the_schema_and_the_parser_agree() {
         r#"{"cmd":"run","action":"page.next","arg":null}"#,
         r#"{"cmd":"clock","set":"1970-01-01T00:01:00Z"}"#,
         r#"{"cmd":"clock","advance_ms":316224000000}"#,
+        r#"{"cmd":"settle"}"#,
+        r#"{"cmd":"settle","timeout_ms":60000}"#,
         r#"{"cmd":"screenshot"}"#,
         r#"{"cmd":"release","x":1,"y":2,"button":"middle"}"#,
         r#"{"cmd":"press","x":-1000000,"y":2,"count":3}"#,
@@ -253,6 +257,9 @@ fn the_schema_and_the_parser_agree() {
         r#"{"cmd":"clock","set":60}"#,
         r#"{"cmd":"clock","set":"1970-01-01T00:01:00Z","advance_ms":1}"#,
         r#"{"cmd":"clock","advance_ms":316224000001}"#,
+        r#"{"cmd":"settle","timeout_ms":60001}"#,
+        r#"{"cmd":"settle","timeout_ms":-1}"#,
+        r#"{"cmd":"settle","set":1}"#,
         r#"{"cmd":"click","x":1}"#,
         r#"{"cmd":"click","x":1000001,"y":1}"#,
         r#"{"cmd":"click","x":1,"y":1,"count":4}"#,
