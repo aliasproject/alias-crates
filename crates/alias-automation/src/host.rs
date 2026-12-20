@@ -8,6 +8,8 @@
 //!   (the approval prompt, a "let agents control this app" setting, a
 //!   security warning) refuses it, and says so in the tree
 //!   (`Node::hardware_only`).
+//! - `actions` lists nothing that grants access, such as allowing a
+//!   program or turning this on: `run` would do it for anyone connected.
 //! - The prompt takes only a person's input, and none before `arm_prompt`,
 //!   so a key that was on its way when it appeared can't answer it.
 //! - Passwords are `secret` nodes in the tree, rectangles in

@@ -627,6 +627,12 @@ fn a_log_that_cant_be_written_stops_automation() {
     assert!(saw.contains("log can't be written"), "{saw}");
     let mut late = t.connect(who("/opt/a", true));
     assert!(line(&mut late).contains("log can't be written"));
+    // The socket is gone, though the app still holds the server, and
+    // nothing wakes the app again.
+    assert!(UnixStream::connect(t.server.path()).is_err());
+    assert!(!t.server.path().exists());
+    rustix::io::write(&*t.server.ident_fd, &1u64.to_ne_bytes()).unwrap();
+    assert!(!wake(t.server.fd(), Duration::from_millis(20)));
     assert!(t.app.tree().find(BADGE).is_none());
 }
 
@@ -699,7 +705,7 @@ fn listening(t: &T) -> bool {
 #[test]
 fn an_accept_error_backs_off() {
     let mut t = setup("backoff", false, Config::default());
-    let _waiting = UnixStream::connect(&t.server.socket.path).unwrap();
+    let _waiting = UnixStream::connect(&t.server.path).unwrap();
     assert!(listening(&t));
     t.server.stop_listening();
     assert!(!listening(&t), "out of the set");
@@ -753,7 +759,7 @@ impl T {
     }
 
     fn dial(&self) -> io::BufReader<UnixStream> {
-        let c = UnixStream::connect(&self.server.socket.path).unwrap();
+        let c = UnixStream::connect(&self.server.path).unwrap();
         c.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
         io::BufReader::new(c)
     }
@@ -809,6 +815,9 @@ fn identity_that_takes_too_long_is_refused() {
                 .all(|p| p.stream.is_none())
         });
         assert!(line(c).contains("in time"));
+        // At once, though its worker still runs and holds it.
+        c.get_ref().set_nonblocking(true).unwrap();
+        assert!(closed(c));
     }
     assert_eq!(
         t.server.pending.iter().flatten().count(),
@@ -941,7 +950,8 @@ fn a_stale_answer_never_approves_the_next_client() {
     assert!(!t.app.prompting());
     // A hangs up in the same wake: B's prompt opens.
     drop(a);
-    t.server.event(CLIENT_BASE, EventFlags::HUP, &mut t.app);
+    t.server
+        .event(1 << SERIAL | CLIENT_BASE, EventFlags::HUP, &mut t.app);
     assert!(t.app.prompting());
     t.server.tick(&mut t.app);
     t.pump();
@@ -1069,4 +1079,36 @@ fn secrets_are_painted_over_in_a_screenshot() {
     let at = |x: usize, y: usize| &px[(y * StandIn::WIDTH + x) * 4..][..4];
     assert_eq!(at(0, 0), [0x30, 0x20, 0x10, 0xff]);
     assert_eq!(at(300, 120), [0xff, 0, 0, 0xff], "painted over");
+}
+
+/// An event collected for a client that has since left does nothing to
+/// the one that took its place.
+#[test]
+fn a_late_event_never_reaches_the_next_client() {
+    let mut config = Config::default();
+    config.approved.push(approval("/opt/a"));
+    let mut t = setup("late-event", false, config);
+    let a = t.connect(who("/opt/a", true));
+    let old = t.server.clients[0].as_ref().unwrap().token(0).u64();
+    drop(a);
+    t.pump();
+    let mut b = t.connect(who("/opt/a", true));
+    line(&mut b);
+    t.server
+        .event(old, EventFlags::HUP | EventFlags::ERR, &mut t.app);
+    t.send(&mut b, r#"{"id":1,"cmd":"ping"}"#);
+    assert!(line(&mut b).contains("\"id\":1,\"ok\":true"));
+}
+
+/// A drawing that isn't the size it says is an error, not a crash.
+#[test]
+fn a_drawing_of_the_wrong_size_is_refused() {
+    let mut config = Config::default();
+    config.approved.push(approval("/opt/a"));
+    let mut t = setup("short-shot", false, config);
+    t.app.short = true;
+    let mut c = t.connect(who("/opt/a", true));
+    line(&mut c);
+    t.send(&mut c, r#"{"cmd":"screenshot"}"#);
+    assert!(line(&mut c).contains("isn't the size it says"));
 }

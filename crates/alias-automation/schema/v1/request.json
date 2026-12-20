@@ -70,8 +70,28 @@
     },
     "key": {
       "type": "string",
-      "minLength": 1,
-      "maxLength": 9
+      "oneOf": [
+        {
+          "enum": [
+            "Tab",
+            "Up",
+            "Down",
+            "Left",
+            "Right",
+            "Home",
+            "End",
+            "Enter",
+            "Space",
+            "Escape",
+            "Backspace",
+            "Delete"
+          ]
+        },
+        {
+          "minLength": 1,
+          "maxLength": 1
+        }
+      ]
     },
     "mods": {
       "type": "array",

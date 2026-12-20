@@ -230,7 +230,7 @@ After an accept error (out of file descriptors, say) the listener leaves the epo
 
 - **Passwords:** focus is checked before every key. Keys into a password field are logged only as a count: no characters, no key names. What's typed into any other field is logged. What goes to another machine the app shows (`session_input`) is only counted, since the app can't tell a password there. Text that tabs into one logs what was typed before the tab, then a count.
 - **One entry, one line:** controls, line and paragraph separators (U+2028, U+2029) and format characters such as bidi controls are written as `\u{…}`.
-- **Refusals are rate-limited:** one line per refused peer per second, then a count of the ones left out. A peer's entry is dropped once it's a minute old, and its count written, at the next refusal from anyone, or when the app exits. There's no timer for it, so idle stays at 0 wakeups.
+- **Refusals are rate-limited:** one line per refused peer per second, then a count of the ones left out. A peer's entry is dropped once it's a minute old, and its count written, at the next refusal from anyone, or when the app exits. There's no timer for it, so it never wakes an idle app.
 - **Fails closed:** if the log can't be written, automation stops for the run: every client is closed, the socket is removed so new connections are refused, and stderr says why. With nowhere for the log at all, the socket isn't started.
 
 ## The badge
@@ -241,5 +241,5 @@ While an approved client is attached, the app says so on screen ("Automation con
 
 - **Implements `host::Host`:** its actions, tree, drawing and state, where input goes, the approval prompt and the badge. The module's documentation has the safety rules that are the app's side.
 - **Starts the server after its first frame,** adds `Server::fd` to its event loop, calls `ready` when it's readable and `tick` after a person's input, and drops the server once `stopped`.
-- **Refuses automation's input** on every control that grants access.
+- **Refuses automation's input** on every control that grants access, and lists no action that grants it.
 - **Reads the time of day** from `clock::now`.

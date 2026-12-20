@@ -29,6 +29,8 @@ pub struct StandIn {
     pub text: String,
     /// How often `page.next` ran.
     pub pages: usize,
+    /// Its drawing comes up a row short, as a broken app's might.
+    pub short: bool,
     prompt: Option<Up>,
     prompts: u64,
     answer: Option<(PromptId, Answer)>,
@@ -175,7 +177,8 @@ impl Host for StandIn {
             width: Self::WIDTH,
             height: Self::HEIGHT,
             scale: 1.0,
-            bgra: [0x10, 0x20, 0x30, 0xff].repeat(Self::WIDTH * Self::HEIGHT),
+            bgra: [0x10, 0x20, 0x30, 0xff]
+                .repeat(Self::WIDTH * (Self::HEIGHT - usize::from(self.short))),
             secrets: if self.secret {
                 vec![Self::FIELD]
             } else {

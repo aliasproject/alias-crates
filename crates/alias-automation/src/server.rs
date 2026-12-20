@@ -78,11 +78,14 @@ use peer::Who;
 use socket::Socket;
 
 /// The epoll tokens of the listener and the deadline timer; clients are
-/// `CLIENT_BASE + slot`.
+/// `CLIENT_BASE + slot`, with the client's serial above `SERIAL`: an event
+/// that was already collected for one that left never reaches the client
+/// that took its place.
 const LISTEN: u64 = 3;
 const TIMER: u64 = 4;
 const IDENT: u64 = 5;
 const CLIENT_BASE: u64 = 16;
+const SERIAL: u32 = 8;
 
 /// How long a new client's identity may take to read before it's
 /// refused.
@@ -157,7 +160,7 @@ pub struct Options {
     /// the app's own (`files::config_path`).
     pub config: Option<PathBuf>,
     /// How long after the approval prompt shows before it takes input, so
-    /// a key already on its way can't answer it. Half a second is enough.
+    /// a key already on its way can't answer it. Use at least 500 ms.
     pub prompt_arming: Duration,
 }
 
@@ -194,6 +197,10 @@ impl Client {
     fn queue(&mut self, bytes: Vec<u8>) {
         self.out_len += bytes.len();
         self.out.push_back(bytes);
+    }
+
+    fn token(&self, slot: usize) -> EventData {
+        EventData::new_u64(self.serial << SERIAL | (CLIENT_BASE + slot as u64))
     }
 
     fn interest(&self) -> EventFlags {
@@ -295,7 +302,9 @@ pub struct Server {
     prompt_arming: Duration,
     /// Everything below that's waited on; `fd` is this.
     ep: OwnedFd,
-    socket: Socket,
+    /// None once automation stopped: the file is gone, and a connect fails.
+    socket: Option<Socket>,
+    path: PathBuf,
     clients: Vec<Option<Client>>,
     config: Config,
     /// Where approvals are appended; None in a headless run.
@@ -393,7 +402,8 @@ impl Server {
             version: opts.version,
             prompt_arming: opts.prompt_arming,
             ep: epoll::create(epoll::CreateFlags::CLOEXEC)?,
-            socket,
+            path: socket.path.clone(),
+            socket: Some(socket),
             clients: (0..MAX_CLIENTS).map(|_| None).collect(),
             config,
             store,
@@ -449,14 +459,9 @@ impl Server {
         )
     }
 
-    /// Joins the epoll set: the listener and the timer.
+    /// Joins the epoll set: the listener, the timer and the workers' fd.
     fn watch(&self) -> io::Result<()> {
-        epoll::add(
-            &self.ep,
-            &self.socket.listener,
-            EventData::new_u64(LISTEN),
-            EventFlags::IN,
-        )?;
+        self.listen()?;
         epoll::add(
             &self.ep,
             &self.timer.fd,
@@ -470,6 +475,21 @@ impl Server {
             EventFlags::IN,
         )?;
         Ok(())
+    }
+
+    fn listen(&self) -> io::Result<()> {
+        if let Some(s) = &self.socket {
+            let token = EventData::new_u64(LISTEN);
+            epoll::add(&self.ep, &s.listener, token, EventFlags::IN)?;
+        }
+        Ok(())
+    }
+
+    /// Takes the listener out of the epoll set.
+    fn unlisten(&self) {
+        if let Some(s) = &self.socket {
+            let _ = epoll::delete(&self.ep, &s.listener);
+        }
     }
 
     /// Sets the timer for the earliest pending deadline.
@@ -513,6 +533,8 @@ impl Server {
                 let why = "it couldn't be identified in time";
                 self.log.refused(&format!("pid {}", p.pid), why);
                 refuse(&stream, why);
+                // Its worker holds the connection open too, until it ends.
+                let _ = stream.shutdown(std::net::Shutdown::Both);
             }
         }
         for slot in 0..MAX_CLIENTS {
@@ -542,7 +564,7 @@ impl Server {
     /// Takes the listener out of the epoll set for `ACCEPT_BACKOFF`.
     fn stop_listening(&mut self) {
         if self.relisten_at.is_none() {
-            let _ = epoll::delete(&self.ep, &self.socket.listener);
+            self.unlisten();
             self.relisten_at = Some(Instant::now() + ACCEPT_BACKOFF);
             self.reschedule();
         }
@@ -551,19 +573,14 @@ impl Server {
     /// Puts the listener back after an accept error.
     fn relisten(&mut self) {
         if self.relisten_at.take().is_some() {
-            let _ = epoll::add(
-                &self.ep,
-                &self.socket.listener,
-                EventData::new_u64(LISTEN),
-                EventFlags::IN,
-            );
+            let _ = self.listen();
             self.reschedule();
         }
     }
 
     /// The socket's path.
     pub fn path(&self) -> &std::path::Path {
-        &self.socket.path
+        &self.path
     }
 
     /// `fd` is readable: whatever is ready now is handled. Never blocks.
@@ -623,8 +640,12 @@ impl Server {
         self.arm_at = None;
         self.relisten_at = None;
         self.reschedule();
-        let _ = epoll::delete(&self.ep, &self.socket.listener);
+        // Nothing is left to wake the app for, a worker that ends later
+        // included; and with the socket gone, a connect fails at once.
+        self.unlisten();
+        self.socket = None;
         let _ = epoll::delete(&self.ep, &self.timer.fd);
+        let _ = epoll::delete(&self.ep, &*self.ident_fd);
         host.set_badge(false, false);
         eprintln!(
             "{}: automation stopped for this run: its log can't be written",
@@ -645,10 +666,13 @@ impl Server {
             self.identified(host);
             return;
         }
-        let slot = (token - CLIENT_BASE) as usize;
+        let slot = ((token & ((1 << SERIAL) - 1)) - CLIENT_BASE) as usize;
         let Some(Some(c)) = self.clients.get_mut(slot) else {
             return;
         };
+        if c.serial != token >> SERIAL {
+            return;
+        }
         if flags.contains(EventFlags::ERR) {
             self.drop_client(slot, host);
             return;
@@ -725,17 +749,15 @@ impl Server {
             self.reschedule();
         }
         let c = self.clients[slot].as_ref().expect("still here");
-        let _ = epoll::modify(
-            &self.ep,
-            &c.stream,
-            EventData::new_u64(CLIENT_BASE + slot as u64),
-            c.interest(),
-        );
+        let _ = epoll::modify(&self.ep, &c.stream, c.token(slot), c.interest());
     }
 
     fn accept(&mut self) {
         for _ in 0..ACCEPT_BURST {
-            let stream = match self.socket.listener.accept() {
+            let Some(socket) = &self.socket else {
+                return;
+            };
+            let stream = match socket.listener.accept() {
                 Ok((s, _)) => s,
                 Err(e) if e.kind() == io::ErrorKind::WouldBlock => return,
                 Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
@@ -914,12 +936,7 @@ impl Server {
         };
         c.queue(protocol::state(state, None).into_bytes());
         // In the epoll set before anything is logged as connected.
-        if let Err(e) = epoll::add(
-            &self.ep,
-            &c.stream,
-            EventData::new_u64(CLIENT_BASE + slot as u64),
-            c.interest(),
-        ) {
+        if let Err(e) = epoll::add(&self.ep, &c.stream, c.token(slot), c.interest()) {
             let why = format!("can't watch its connection: {e}");
             self.log.refused(&c.who.detail, &why);
             refuse(&c.stream, &why);
@@ -1278,6 +1295,11 @@ impl Server {
                 self.log.write(who, &Entry::Read("screenshot"));
                 let mut f = host.screenshot();
                 let (w, h) = (f.width, f.height);
+                if f.bgra.len() != w * h * 4 {
+                    let e = "the app's drawing isn't the size it says";
+                    self.log.write(who, &Entry::Error(e));
+                    return one(protocol::error(id, e));
+                }
                 image::redact(&mut f.bgra, w, h, &f.secrets, f.fill);
                 let rgba = image::bgra_to_rgba(&f.bgra);
                 drop(f.bgra);

@@ -1,6 +1,8 @@
 //! The JSON Schemas in `schema/v1/` say what the code does: every example
 //! in `automation.md` fits them, and so does what the code writes; and
-//! they take and refuse the same requests as the parser.
+//! they take and refuse the same requests as the parser, but for what a
+//! schema can't say: that a time exists, that a key isn't a control
+//! character, and which actions the app has.
 
 use alias_automation::host::Host;
 use alias_automation::json::{self, Value};
@@ -230,6 +232,7 @@ fn the_schema_and_the_parser_agree() {
         r#"{"cmd":"scroll","x":1,"y":2,"dy":-3.5}"#,
         r#"{"cmd":"leave"}"#,
         r#"{"cmd":"key","key":"Backspace","mods":[]}"#,
+        r#"{"cmd":"key","key":"b","mods":["ctrl"]}"#,
         r#"{"id":7,"cmd":"text","text":""}"#,
     ] {
         is_request(&json::parse(good).unwrap()).unwrap_or_else(|why| panic!("{good}\n{why}"));
@@ -256,6 +259,8 @@ fn the_schema_and_the_parser_agree() {
         r#"{"cmd":"release","x":1,"y":1,"count":2}"#,
         r#"{"cmd":"scroll","x":1,"y":1}"#,
         r#"{"cmd":"key","key":""}"#,
+        r#"{"cmd":"key","key":"ab"}"#,
+        r#"{"cmd":"key","key":"Hello"}"#,
         r#"{"cmd":"key","key":"a","mods":["super"]}"#,
         r#"{"cmd":"screenshot","format":"jpeg"}"#,
         r#"{"cmd":"text"}"#,

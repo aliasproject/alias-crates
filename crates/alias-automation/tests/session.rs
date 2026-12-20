@@ -13,7 +13,7 @@ use alias_automation::server::{Options, Server};
 use alias_automation::testing::StandIn;
 use alias_automation::testing::session::{Client, Session, have_weston, in_clean_env, me};
 
-/// Set for `the_app`: its scratch config.
+/// Set for `the_app`: its scratch config, or nothing for a normal run.
 const CONFIG: &str = "STAND_IN_CONFIG";
 
 /// The names of the compositor's globals, over a Wayland connection made
@@ -53,13 +53,15 @@ fn the_app() {
         return;
     };
     assert!(globals().contains("wl_compositor"));
-    alias_automation::clock::fix_from_env().unwrap();
+    if !config.is_empty() {
+        alias_automation::clock::fix_from_env().unwrap();
+    }
     let opts = Options {
         app: "my-app",
         title: "My App",
         version: "1.2.3",
-        headless: true,
-        config: Some(config.into()),
+        headless: !config.is_empty(),
+        config: (!config.is_empty()).then(|| config.into()),
         prompt_arming: Duration::from_millis(500),
     };
     let mut server = Server::start(&opts).unwrap().expect("automation is on");
@@ -74,9 +76,12 @@ fn the_app() {
 
 fn start(s: &mut Session, approved: &[&str]) -> u32 {
     let config = s.preapprove(approved);
+    launch(s, config.to_str().unwrap())
+}
+
+fn launch(s: &mut Session, config: &str) -> u32 {
     let mut app = Command::new(me());
     app.args(["--exact", "the_app", "--nocapture"]);
-    let config = config.to_str().unwrap();
     s.start(
         app,
         &[(CONFIG, config), ("ALIAS_FAKE_NOW", "2026-12-08T18:50:00Z")],
@@ -132,4 +137,36 @@ fn a_client_that_isnt_preapproved_is_refused() {
     let answer = s.connect(pid).line();
     assert_eq!(text(&answer, "state"), "refused");
     assert!(text(&answer, "reason").contains("not pre-approved"));
+}
+
+/// A normal run, as on a desktop: a program a person allowed before, known
+/// by its path, device and inode as really read from the connection, is
+/// let in. The same path with another inode is a new program: it's asked
+/// about, and gets nothing until then.
+#[test]
+fn a_normal_run_knows_an_approved_program() {
+    use alias_automation::config::{Approval, FileId, entry};
+    use std::os::unix::fs::MetadataExt;
+    if !in_clean_env("a_normal_run_knows_an_approved_program") || !have_weston() {
+        return;
+    }
+    let file = std::fs::metadata(me()).unwrap();
+    for (name, inode, want) in [
+        ("known", file.ino(), "approved"),
+        ("other", file.ino() + 1, "waiting"),
+    ] {
+        let program = FileId {
+            path: me(),
+            device: file.dev(),
+            inode,
+        };
+        let script = None;
+        let approved = entry(&Approval { program, script }, "2026-12-08T18:50:00Z").unwrap();
+        let mut s = Session::new("my-app", name);
+        let config = s.config_dir().join("automation.toml");
+        std::fs::write(config, format!("enabled = true\n{approved}")).unwrap();
+        s.weston(1280, 800);
+        let pid = launch(&mut s, "");
+        assert_eq!(text(&s.connect(pid).line(), "state"), want, "{name}");
+    }
 }
