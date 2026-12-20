@@ -249,17 +249,18 @@ impl Client {
 /// A timerfd armed for the earliest pending deadline, and disarmed when
 /// there's none.
 struct Timer {
+    app: &'static str,
     fd: OwnedFd,
     set: Option<Instant>,
 }
 
 impl Timer {
-    fn new() -> io::Result<Timer> {
+    fn new(app: &'static str) -> io::Result<Timer> {
         let fd = timerfd_create(
             TimerfdClockId::Monotonic,
             TimerfdFlags::CLOEXEC | TimerfdFlags::NONBLOCK,
         )?;
-        Ok(Timer { fd, set: None })
+        Ok(Timer { app, fd, set: None })
     }
 
     /// Fires at `at`, or never.
@@ -282,7 +283,7 @@ impl Timer {
             it_value: spec(value),
         };
         if let Err(e) = timerfd_settime(&self.fd, TimerfdTimerFlags::empty(), &spec) {
-            eprintln!("automation timer: {e}");
+            eprintln!("{}: automation timer: {e}", self.app);
         }
     }
 
@@ -425,7 +426,7 @@ impl Server {
             prompt_id: PromptId::default(),
             arm_at: None,
             relisten_at: None,
-            timer: Timer::new()?,
+            timer: Timer::new(opts.app)?,
             serial: 0,
             log,
         };
