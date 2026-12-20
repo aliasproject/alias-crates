@@ -721,6 +721,11 @@ impl Server {
                 // Half-closed: it may still read its answer, and what it
                 // sent is read once it's approved.
                 c.eof = true;
+            } else if c.settle.is_some() && flags.contains(EventFlags::HUP) {
+                // Gone while held by a `settle`: nothing is left to answer,
+                // and a hang-up stays ready until the client is dropped.
+                self.drop_client(slot, host);
+                return;
             } else if c.out_len > OUT_SOFT || c.settle.is_some() {
                 // Paused, or held by a `settle`, so not reading: what it
                 // sent before it closed may still be in the socket. Read
@@ -1046,11 +1051,18 @@ impl Server {
 
     /// Answers every waiting `settle` once the app has settled.
     fn check_settled(&mut self, host: &mut dyn Host) {
-        if !self.settling() || !host.settled() {
+        if !self.settling() {
             return;
         }
         for slot in 0..MAX_CLIENTS {
-            self.end_settle(slot, true, host);
+            // Asked again for each: a client answered before may have run
+            // something that left the app busy again.
+            let waiting = self.clients[slot]
+                .as_ref()
+                .is_some_and(|c| c.settle.is_some());
+            if waiting && host.settled() {
+                self.end_settle(slot, true, host);
+            }
         }
         self.reschedule();
     }
@@ -1165,6 +1177,8 @@ impl Server {
             self.log.write(&c.who.detail, &Entry::Disconnected);
             // An fd came free.
             self.relisten();
+            // Its deadlines (a `settle`'s, a stall's) go with it.
+            self.reschedule();
         }
         if self.prompt == Some(slot) {
             self.prompt = None;

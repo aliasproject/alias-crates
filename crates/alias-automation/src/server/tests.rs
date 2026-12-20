@@ -1237,3 +1237,18 @@ fn settle_is_answered_after_a_half_close() {
     assert!(line(&mut c).starts_with("{\"id\":2,\"ok\":true"));
     assert!(t.server.clients[0].is_none(), "then closed");
 }
+
+/// A client that hangs up while its `settle` waits is dropped at once,
+/// with its deadline: the loop goes idle and no timer is left set.
+#[test]
+fn settle_ends_when_its_client_hangs_up() {
+    let (mut t, mut c) = settle_setup("settle-hup");
+    t.app.busy = true;
+    t.send(&mut c, r#"{"id":1,"cmd":"settle","timeout_ms":60000}"#);
+    assert!(t.server.settling());
+    drop(c);
+    t.pump();
+    assert!(t.server.clients[0].is_none(), "dropped");
+    assert!(!t.server.settling());
+    assert_eq!(timer_left(&t), Duration::ZERO, "no timer left set");
+}
