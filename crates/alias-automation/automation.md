@@ -92,7 +92,7 @@ One JSON object per line each way, UTF-8, `\n`-terminated (a trailing `\r` is ig
 ```json
 {"state":"approved","version":1}
 {"id":1,"cmd":"ping"}
-{"id":1,"ok":true,"version":1,"state":"approved","app":"my-app","app_version":"1.2.3","caps":["actions","run","tree","screenshot","input","state"],"headless":false}
+{"id":1,"ok":true,"version":1,"state":"approved","app":"my-app","app_version":"1.2.3","caps":["actions","run","tree","screenshot","input","settle","state"],"headless":false}
 {"id":2,"cmd":"run","action":"page.open","arg":7}
 {"id":2,"ok":true,"ran":true}
 {"id":3,"cmd":"run","action":"page.burn"}
@@ -116,11 +116,12 @@ Every request is an object with `"cmd"` and, optionally, `"id"`: a whole number 
 
 | `cmd` | Other keys | What it does |
 |---|---|---|
-| `ping` | | The protocol's `version`, the `app`, its `app_version`, whether it's a `headless` run, and what it can be asked, `caps`: `actions`, `run`, `tree`, `screenshot`, `input` (every input request below), `state` if the app has it, and `clock` in a headless run. |
+| `ping` | | The protocol's `version`, the `app`, its `app_version`, whether it's a `headless` run, and what it can be asked, `caps`: `actions`, `run`, `tree`, `screenshot`, `input` (every input request below), `settle`, `state` if the app has it, and `clock` in a headless run. |
 | `actions` | | Every action: its `name`, whether it takes an index (`arg`), and whether it works yet (`available`). |
 | `run` | `action`, `arg` (a whole number, for an action that takes one) | Runs an action by name, through the same list keyboard shortcuts and clicks use. `ran` is false when it isn't available now. |
 | `state` | | What the app is doing, in one short object (`state`) that follows the app's own `schema`. Nothing secret or typed is in it. |
 | `clock` | `set`, a UTC time like `"2026-12-08T18:50:00Z"` (that form only), or `advance_ms`, a whole number up to ten years | Stops the wall clock at that time, or that much later than it is now. Answers with its new time, `now`. Only in a headless run. |
+| `settle` | `timeout_ms`, a whole number up to 60000 (default 5000) | Answers once the app has drawn its last change and finished the work it started, or once that time has passed: `settled` says which, and `waited_ms` how long it took. Use it between steps instead of sleeping. Nothing more from this client is read until it's answered, so answers stay in order; a client that hangs up meanwhile is dropped, and what it sent after `settle` isn't run. Not logged: it reads and changes nothing. |
 | `tree` | | The screen tree (below). |
 | `screenshot` | `format`: `"rgba"` (default) or `"png"` | The app's own drawing (below). |
 | `move` | `x`, `y` | Pointer motion. |
@@ -146,6 +147,8 @@ Positions are logical pixels from the window's top left, the same units as the t
 {"id":8,"ok":true,"schema":"my-app.state/1","state":{"pages":7,"now":"2026-12-08T18:50:00Z"}}
 {"id":9,"cmd":"clock","advance_ms":60000}
 {"id":9,"ok":true,"now":"2026-12-08T18:51:00Z"}
+{"id":12,"cmd":"settle","timeout_ms":2000}
+{"id":12,"ok":true,"settled":true,"waited_ms":18}
 ```
 
 While the approval prompt is up, `run` and every input request are refused. Reading (`tree`, `screenshot`, `actions`, `ping`, `state`) still works. A refused request leaves the connection open.
@@ -241,5 +244,6 @@ While an approved client is attached, the app says so on screen ("Automation con
 
 - **Implements `host::Host`:** its actions, tree, drawing and state, where input goes, the approval prompt and the badge. The module's documentation has the safety rules that are the app's side.
 - **Starts the server after its first frame,** adds `Server::fd` to its event loop, calls `ready` when it's readable and `tick` after a person's input, and drops the server once `stopped`.
+- **Says when it has settled** (`Host::settled`), if it draws later than it changes or does work in the background. While `Server::settling` is true it draws its next frame, and calls `tick` after each frame and when pending work ends. An app that leaves `settled` at its default is always settled, and `settle` answers at once.
 - **Refuses automation's input** on every control that grants access, and lists no action that grants it.
 - **Reads the time of day** from `clock::now`.

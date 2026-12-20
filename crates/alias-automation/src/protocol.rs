@@ -58,6 +58,11 @@ pub enum Request {
     State,
     /// Stops the wall clock: a headless run only.
     Clock(Clock),
+    /// Answers once the app has settled (`Host::settled`), or once this
+    /// many milliseconds have passed.
+    Settle {
+        timeout_ms: u64,
+    },
     /// The screen tree.
     Tree,
     Screenshot(ImageFormat),
@@ -77,6 +82,10 @@ pub enum Clock {
 
 /// The furthest one `clock` request moves the time on: ten years.
 const MAX_ADVANCE_MS: u64 = 10 * 366 * 86_400_000;
+
+/// How long `settle` waits when it isn't told, and the most it may be told.
+pub const SETTLE_DEFAULT_MS: u64 = 5_000;
+pub const SETTLE_MAX_MS: u64 = 60_000;
 
 /// A gesture, and how the log describes it.
 #[derive(Clone, Debug, PartialEq)]
@@ -135,6 +144,7 @@ fn request(v: &Value) -> Result<Request, String> {
     let allowed: &[&str] = match cmd {
         "ping" | "actions" | "state" | "tree" | "leave" => &[],
         "clock" => &["set", "advance_ms"],
+        "settle" => &["timeout_ms"],
         "run" => &["action", "arg"],
         "screenshot" => &["format"],
         "move" => &["x", "y"],
@@ -169,6 +179,16 @@ fn request(v: &Value) -> Result<Request, String> {
                 .map(|ms| Request::Clock(Clock::Advance(ms)))
                 .ok_or_else(|| "advance_ms is a whole number, at most ten years".into()),
             _ => Err("clock needs \"set\" or \"advance_ms\"".into()),
+        },
+        "settle" => match v.get("timeout_ms") {
+            None => Ok(Request::Settle {
+                timeout_ms: SETTLE_DEFAULT_MS,
+            }),
+            Some(ms) => ms
+                .as_index()
+                .filter(|ms| *ms <= SETTLE_MAX_MS)
+                .map(|timeout_ms| Request::Settle { timeout_ms })
+                .ok_or_else(|| format!("timeout_ms is a whole number, at most {SETTLE_MAX_MS}")),
         },
         "tree" => Ok(Request::Tree),
         "run" => {
@@ -377,6 +397,14 @@ pub fn error(id: Option<u64>, why: &str) -> String {
     json::write_str(&mut s, why);
     s.push_str("}\n");
     s
+}
+
+/// The answer to `settle`: whether the app settled, and after how long.
+pub fn settled(id: Option<u64>, settled: bool, waited_ms: u64) -> String {
+    ok(
+        id,
+        &format!("\"settled\":{settled},\"waited_ms\":{waited_ms}"),
+    )
 }
 
 /// `{"id":…,"ok":true}` with `extra` members (`"k":v,…`, or empty).
@@ -629,6 +657,24 @@ mod tests {
         assert_eq!(req(r#"{"cmd":"ping"}"#), Ok(Request::Ping));
         assert_eq!(req(r#"{"cmd":"actions"}"#), Ok(Request::Actions));
         assert_eq!(req(r#"{"cmd":"tree"}"#), Ok(Request::Tree));
+        assert_eq!(
+            req(r#"{"cmd":"settle"}"#),
+            Ok(Request::Settle {
+                timeout_ms: SETTLE_DEFAULT_MS
+            })
+        );
+        assert_eq!(
+            req(r#"{"cmd":"settle","timeout_ms":0}"#),
+            Ok(Request::Settle { timeout_ms: 0 })
+        );
+        for bad in [
+            r#"{"cmd":"settle","timeout_ms":60001}"#,
+            r#"{"cmd":"settle","timeout_ms":-1}"#,
+            r#"{"cmd":"settle","timeout_ms":1.5}"#,
+            r#"{"cmd":"settle","timeout_ms":null}"#,
+        ] {
+            assert!(req(bad).is_err(), "{bad}");
+        }
         assert_eq!(req(r#"{"cmd":"state"}"#), Ok(Request::State));
         assert_eq!(
             req(r#"{"cmd":"clock","set":"1970-01-01T00:01:00Z"}"#),

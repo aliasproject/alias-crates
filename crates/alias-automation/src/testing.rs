@@ -31,6 +31,8 @@ pub struct StandIn {
     pub pages: usize,
     /// Its drawing comes up a row short, as a broken app's might.
     pub short: bool,
+    /// It has work pending or a change not drawn yet: not settled.
+    pub busy: bool,
     prompt: Option<Up>,
     prompts: u64,
     answer: Option<(PromptId, Answer)>,
@@ -198,6 +200,10 @@ impl Host for StandIn {
             ("pages".into(), Value::Num(self.pages as f64)),
             ("now".into(), Value::Str(now)),
         ])
+    }
+
+    fn settled(&mut self) -> bool {
+        !self.busy
     }
 
     fn ask(&mut self, prompt: Prompt) -> PromptId {

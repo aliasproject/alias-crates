@@ -191,6 +191,17 @@ struct Client {
     /// it reads some, and `sent` when that was set. None while nothing is
     /// held up, so an idle client sets no timer.
     stall: Option<(Instant, u64)>,
+    /// A `settle` waiting for the app: nothing more is read from this
+    /// client until it's answered, so answers stay in order.
+    settle: Option<Settling>,
+}
+
+/// A `settle` request that hasn't been answered yet.
+struct Settling {
+    id: Option<u64>,
+    since: Instant,
+    /// When it's answered unsettled.
+    until: Instant,
 }
 
 impl Client {
@@ -212,7 +223,7 @@ impl Client {
             if !self.eof {
                 f |= EventFlags::RDHUP;
             }
-            if self.approved && self.out_len <= OUT_SOFT {
+            if self.approved && self.out_len <= OUT_SOFT && self.settle.is_none() {
                 f |= EventFlags::IN;
             }
         }
@@ -443,7 +454,7 @@ impl Server {
     /// What `ping` says this app can be asked. A name here is a promise:
     /// clients send only what's listed.
     fn caps(&self, host: &dyn Host) -> Vec<&'static str> {
-        let mut caps = vec!["actions", "run", "tree", "screenshot", "input"];
+        let mut caps = vec!["actions", "run", "tree", "screenshot", "input", "settle"];
         if host.state_schema().is_some() {
             caps.push("state");
         }
@@ -505,7 +516,13 @@ impl Server {
             .clients
             .iter()
             .flatten()
-            .flat_map(|c| [c.wait_until, c.stall.map(|(at, _)| at)])
+            .flat_map(|c| {
+                [
+                    c.wait_until,
+                    c.stall.map(|(at, _)| at),
+                    c.settle.as_ref().map(|s| s.until),
+                ]
+            })
             .flatten();
         let next = [self.arm_at, self.relisten_at]
             .into_iter()
@@ -546,6 +563,10 @@ impl Server {
                 self.log
                     .refused(&c.who.detail, "closed: it stopped reading its answers");
                 self.drop_client(slot, host);
+                continue;
+            }
+            if c.settle.as_ref().is_some_and(|s| s.until <= now) {
+                self.end_settle(slot, false, host);
                 continue;
             }
             if c.wait_until.is_some_and(|at| at <= now) {
@@ -700,10 +721,16 @@ impl Server {
                 // Half-closed: it may still read its answer, and what it
                 // sent is read once it's approved.
                 c.eof = true;
-            } else if c.out_len > OUT_SOFT {
-                // Paused, so not reading: what it sent before it closed
-                // may still be in the socket. Read it once the answers
-                // drain; a peer that's gone fails the next write.
+            } else if c.settle.is_some() && flags.contains(EventFlags::HUP) {
+                // Gone while held by a `settle`: nothing is left to answer,
+                // and a hang-up stays ready until the client is dropped.
+                self.drop_client(slot, host);
+                return;
+            } else if c.out_len > OUT_SOFT || c.settle.is_some() {
+                // Paused, or held by a `settle`, so not reading: what it
+                // sent before it closed may still be in the socket. Read
+                // it once the answers drain or the app settles; a peer
+                // that's gone fails the next write.
                 c.eof = true;
             } else {
                 // Reading, and nothing was left to read.
@@ -734,7 +761,7 @@ impl Server {
             }
         }
         let c = self.clients[slot].as_mut().expect("still here");
-        if c.closing && c.out_len == 0 && !(c.approved && c.has_line()) {
+        if c.closing && c.out_len == 0 && c.settle.is_none() && !(c.approved && c.has_line()) {
             self.drop_client(slot, host);
             return;
         }
@@ -929,6 +956,7 @@ impl Server {
             wait_until: (!approved).then(|| Instant::now() + WAIT_DEADLINE),
             sent: 0,
             stall: None,
+            settle: None,
         };
         let state = if approved {
             State::Approved
@@ -1005,12 +1033,52 @@ impl Server {
         }
     }
 
-    /// After input: a person may have answered the prompt.
+    /// After input: a person may have answered the prompt. And while
+    /// `settling`, after each frame and when pending work ends: the app
+    /// may have settled.
     pub fn tick(&mut self, host: &mut dyn Host) {
         if !self.stopped {
             self.tick_inner(host);
+            self.check_settled(host);
             self.stop_if_unlogged(host);
         }
+    }
+
+    /// Whether a client waits for the app to settle (`Host::settled`).
+    pub fn settling(&self) -> bool {
+        self.clients.iter().flatten().any(|c| c.settle.is_some())
+    }
+
+    /// Answers every waiting `settle` once the app has settled.
+    fn check_settled(&mut self, host: &mut dyn Host) {
+        if !self.settling() {
+            return;
+        }
+        for slot in 0..MAX_CLIENTS {
+            // Asked again for each: a client answered before may have run
+            // something that left the app busy again.
+            let waiting = self.clients[slot]
+                .as_ref()
+                .is_some_and(|c| c.settle.is_some());
+            if waiting && host.settled() {
+                self.end_settle(slot, true, host);
+            }
+        }
+        self.reschedule();
+    }
+
+    /// Answers the client's `settle`, if it's waiting, and goes on with
+    /// what it sent after.
+    fn end_settle(&mut self, slot: usize, settled: bool, host: &mut dyn Host) {
+        let Some(c) = self.clients[slot].as_mut() else {
+            return;
+        };
+        let Some(s) = c.settle.take() else {
+            return;
+        };
+        let waited = u64::try_from(s.since.elapsed().as_millis()).unwrap_or(u64::MAX);
+        c.queue(protocol::settled(s.id, settled, waited).into_bytes());
+        self.service(slot, host);
     }
 
     fn tick_inner(&mut self, host: &mut dyn Host) {
@@ -1109,6 +1177,8 @@ impl Server {
             self.log.write(&c.who.detail, &Entry::Disconnected);
             // An fd came free.
             self.relisten();
+            // Its deadlines (a `settle`'s, a stall's) go with it.
+            self.reschedule();
         }
         if self.prompt == Some(slot) {
             self.prompt = None;
@@ -1126,7 +1196,7 @@ impl Server {
             let Some(c) = self.clients[slot].as_mut() else {
                 return;
             };
-            if !c.approved || c.out_len > OUT_SOFT {
+            if !c.approved || c.out_len > OUT_SOFT || c.settle.is_some() {
                 return;
             }
             let Some(pos) = c.inbuf.iter().position(|b| *b == b'\n') else {
@@ -1152,7 +1222,7 @@ impl Server {
                 continue;
             }
             let who = c.who.detail.clone();
-            let answer = self.answer(&who, text, host);
+            let answer = self.answer(slot, &who, text, host);
             if let Some(c) = self.clients[slot].as_mut() {
                 for a in answer {
                     c.queue(a);
@@ -1162,8 +1232,9 @@ impl Server {
     }
 
     /// One request's answer: a line, or for a screenshot a line and the
-    /// image.
-    fn answer(&mut self, who: &str, line: &str, host: &mut dyn Host) -> Vec<Vec<u8>> {
+    /// image. None yet for a `settle` the app isn't ready for: the
+    /// client's `settle` holds it until it is.
+    fn answer(&mut self, slot: usize, who: &str, line: &str, host: &mut dyn Host) -> Vec<Vec<u8>> {
         let parsed = protocol::parse(line);
         let id = parsed.id;
         let request = match parsed.request {
@@ -1287,6 +1358,22 @@ impl Server {
                 crate::clock::fix(to);
                 let now = crate::log::timestamp(now);
                 one(protocol::ok(id, &format!("\"now\":\"{now}\"")))
+            }
+            // Not logged: it reads nothing and changes nothing.
+            Request::Settle { timeout_ms } => {
+                if host.settled() {
+                    return one(protocol::settled(id, true, 0));
+                }
+                let since = Instant::now();
+                if let Some(c) = self.clients[slot].as_mut() {
+                    c.settle = Some(Settling {
+                        id,
+                        since,
+                        until: since + Duration::from_millis(timeout_ms),
+                    });
+                }
+                self.reschedule();
+                Vec::new()
             }
             Request::Tree => {
                 self.log.write(who, &Entry::Read("screen tree"));

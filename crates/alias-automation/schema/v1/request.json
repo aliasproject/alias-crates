@@ -19,6 +19,7 @@
         "run",
         "state",
         "clock",
+        "settle",
         "tree",
         "screenshot",
         "move",
@@ -117,6 +118,11 @@
       "type": "integer",
       "minimum": 0,
       "maximum": 316224000000
+    },
+    "timeout_ms": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 60000
     }
   },
   "$defs": {
@@ -255,6 +261,23 @@
           ]
         }
       ]
+    },
+    {
+      "properties": {
+        "cmd": {
+          "const": "settle"
+        }
+      },
+      "required": [
+        "cmd"
+      ],
+      "propertyNames": {
+        "enum": [
+          "cmd",
+          "id",
+          "timeout_ms"
+        ]
+      }
     },
     {
       "properties": {

@@ -1013,7 +1013,7 @@ fn ping_lists_what_can_be_asked() {
     };
     assert_eq!(
         ask(false),
-        "{\"id\":1,\"ok\":true,\"version\":1,\"state\":\"approved\",\"app\":\"my-app\",\"app_version\":\"1.2.3\",\"caps\":[\"actions\",\"run\",\"tree\",\"screenshot\",\"input\",\"state\"],\"headless\":false}\n"
+        "{\"id\":1,\"ok\":true,\"version\":1,\"state\":\"approved\",\"app\":\"my-app\",\"app_version\":\"1.2.3\",\"caps\":[\"actions\",\"run\",\"tree\",\"screenshot\",\"input\",\"settle\",\"state\"],\"headless\":false}\n"
     );
     assert!(ask(true).contains("\"state\",\"clock\"],\"headless\":true"));
 }
@@ -1111,4 +1111,144 @@ fn a_drawing_of_the_wrong_size_is_refused() {
     line(&mut c);
     t.send(&mut c, r#"{"cmd":"screenshot"}"#);
     assert!(line(&mut c).contains("isn't the size it says"));
+}
+
+fn settle_setup(name: &str) -> (T, io::BufReader<UnixStream>) {
+    let mut config = Config::default();
+    config.approved.push(approval("/opt/a"));
+    let mut t = setup(name, false, config);
+    let mut c = t.connect(who("/opt/a", true));
+    assert!(line(&mut c).contains("\"approved\""));
+    (t, c)
+}
+
+/// An app that has settled answers `settle` at once, and the app's
+/// default says it always has.
+#[test]
+fn settle_answers_at_once_when_settled() {
+    let (mut t, mut c) = settle_setup("settle-now");
+    t.send(&mut c, r#"{"id":1,"cmd":"settle"}"#);
+    assert_eq!(
+        line(&mut c),
+        "{\"id\":1,\"ok\":true,\"settled\":true,\"waited_ms\":0}\n"
+    );
+    assert!(!t.server.settling());
+    assert_eq!(timer_left(&t), Duration::ZERO, "no timer left set");
+
+    struct Plain;
+    impl Host for Plain {
+        fn actions(&self) -> Vec<protocol::ActionInfo> {
+            Vec::new()
+        }
+        fn run(&mut self, _: &'static str, _: Option<usize>) -> bool {
+            false
+        }
+        fn input(&mut self, _: EventKind) -> Handled {
+            Handled::App(None)
+        }
+        fn focus_is_secret(&mut self) -> bool {
+            false
+        }
+        fn tree(&mut self) -> crate::tree::ScreenTree {
+            crate::tree::ScreenTree { nodes: Vec::new() }
+        }
+        fn screenshot(&mut self) -> crate::host::Frame {
+            unreachable!()
+        }
+        fn ask(&mut self, _: Prompt) -> PromptId {
+            PromptId(1)
+        }
+        fn arm_prompt(&mut self) {}
+        fn cancel_prompt(&mut self) {}
+        fn prompting(&self) -> bool {
+            false
+        }
+        fn take_answer(&mut self, _: PromptId) -> Option<Answer> {
+            None
+        }
+        fn set_badge(&mut self, _: bool, _: bool) {}
+    }
+    assert!(Plain.settled());
+}
+
+/// While the app is busy, `settle` waits for a `tick` after which it has
+/// settled, and requests sent after it wait too, so answers stay in order.
+#[test]
+fn settle_waits_for_the_app() {
+    let (mut t, mut c) = settle_setup("settle-wait");
+    t.app.busy = true;
+    t.send(&mut c, r#"{"id":1,"cmd":"settle"}"#);
+    t.send(&mut c, r#"{"id":2,"cmd":"run","action":"page.next"}"#);
+    assert!(silent(&mut c), "nothing until the app settles");
+    assert!(t.server.settling());
+    assert_eq!(t.app.pages, 0, "the request after it waits too");
+    assert!(timer_left(&t) > Duration::ZERO, "its time limit is set");
+
+    t.app.busy = false;
+    t.pump();
+    let settled = line(&mut c);
+    assert!(
+        settled.starts_with("{\"id\":1,\"ok\":true,\"settled\":true,\"waited_ms\":"),
+        "{settled}"
+    );
+    assert_eq!(line(&mut c), "{\"id\":2,\"ok\":true,\"ran\":true}\n");
+    assert_eq!(t.app.pages, 1);
+    assert!(!t.server.settling());
+    assert_eq!(timer_left(&t), Duration::ZERO, "no timer left set");
+}
+
+/// An app that doesn't settle in time gets `settled: false`, and the
+/// client goes on.
+#[test]
+fn settle_gives_up_at_its_time_limit() {
+    let (mut t, mut c) = settle_setup("settle-late");
+    t.app.busy = true;
+    t.send(&mut c, r#"{"id":1,"cmd":"settle","timeout_ms":20}"#);
+    t.send(&mut c, r#"{"id":2,"cmd":"ping"}"#);
+    assert!(silent(&mut c));
+    pause(30);
+    t.pump();
+    let late = line(&mut c);
+    assert!(
+        late.starts_with("{\"id\":1,\"ok\":true,\"settled\":false,\"waited_ms\":"),
+        "{late}"
+    );
+    assert!(line(&mut c).starts_with("{\"id\":2,\"ok\":true,\"version\":1"));
+    assert!(!t.server.settling());
+    assert_eq!(timer_left(&t), Duration::ZERO, "no timer left set");
+}
+
+/// A client that stops writing after `settle` still gets its answer, and
+/// the answers to what it sent after.
+#[test]
+fn settle_is_answered_after_a_half_close() {
+    let (mut t, mut c) = settle_setup("settle-eof");
+    t.app.busy = true;
+    c.get_mut()
+        .write_all(b"{\"id\":1,\"cmd\":\"settle\"}\n{\"id\":2,\"cmd\":\"ping\"}\n")
+        .unwrap();
+    c.get_mut().shutdown(std::net::Shutdown::Write).unwrap();
+    t.pump();
+    assert!(t.server.settling());
+    assert!(t.server.clients[0].is_some(), "still connected");
+    t.app.busy = false;
+    t.pump();
+    assert!(line(&mut c).contains("\"settled\":true"));
+    assert!(line(&mut c).starts_with("{\"id\":2,\"ok\":true"));
+    assert!(t.server.clients[0].is_none(), "then closed");
+}
+
+/// A client that hangs up while its `settle` waits is dropped at once,
+/// with its deadline: the loop goes idle and no timer is left set.
+#[test]
+fn settle_ends_when_its_client_hangs_up() {
+    let (mut t, mut c) = settle_setup("settle-hup");
+    t.app.busy = true;
+    t.send(&mut c, r#"{"id":1,"cmd":"settle","timeout_ms":60000}"#);
+    assert!(t.server.settling());
+    drop(c);
+    t.pump();
+    assert!(t.server.clients[0].is_none(), "dropped");
+    assert!(!t.server.settling());
+    assert_eq!(timer_left(&t), Duration::ZERO, "no timer left set");
 }
